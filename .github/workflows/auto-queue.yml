@@ -7,6 +7,9 @@ on:
       - opened
       - reopened
       - ready_for_review
+      - edited
+    branches:
+      - main
 jobs:
   enableAutoQueue:
     name: "Set AutoQueue on PR #${{ github.event.number }}"
@@ -14,11 +17,11 @@ jobs:
     permissions:
       pull-requests: write
       contents: write
-    if: (github.event.pull_request.user.login == 'ashishpandeyone-projen[bot]')
+    if: (github.event.pull_request.user.login == 'ashishpandeyone-projen[bot]') && (github.event.action != 'edited' || github.event.changes.base)
     steps:
       - name: Generate token
         id: generate_token
-        uses: actions/create-github-app-token@v3.2.0
+        uses: actions/create-github-app-token@v3.4.0
         with:
           app-id: ${{ secrets.PROJEN_APP_ID }}
           private-key: ${{ secrets.PROJEN_APP_PRIVATE_KEY }}
