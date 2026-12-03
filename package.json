@@ -50,12 +50,12 @@
     "@aws-sdk/client-cloudformation": "^3",
     "@aws-sdk/client-cloudwatch": "^3",
     "@aws-sdk/client-cloudwatch-logs": "^3",
-    "@aws-sdk/client-kms": "^3.1153.0",
+    "@aws-sdk/client-kms": "^3.1181.0",
     "@aws-sdk/client-lambda-web": "^3.1151.0",
     "@aws-sdk/client-s3": "^3",
-    "@aws-sdk/client-sts": "^3.1153.0",
-    "@aws-sdk/credential-providers": "^3.1153.0",
-    "@smithy/signature-v4": "^5.7.4",
+    "@aws-sdk/client-sts": "^3.1181.0",
+    "@aws-sdk/credential-providers": "^3.1181.0",
+    "@smithy/signature-v4": "^5.7.5",
     "@smithy/signature-v4a": "^3.6.2",
     "@stylistic/eslint-plugin": "^2",
     "@types/aws-lambda": "^8.10.164",
@@ -76,11 +76,11 @@
     "jest": "^30.5.2",
     "jest-junit": "^17",
     "jsii": "~6.0.0",
-    "jsii-diff": "^1.141.0",
+    "jsii-diff": "^1.143.0",
     "jsii-docgen": "^10.5.0",
-    "jsii-pacmak": "^1.141.0",
+    "jsii-pacmak": "^1.143.0",
     "jsii-rosetta": "~6.0.0",
-    "projen": "^0.104.9",
+    "projen": "^0.105.15",
     "supports-color": "^7",
     "ts-jest": "^29.4.15",
     "ts-node": "^10.9.2",
@@ -133,10 +133,12 @@
     ],
     "coverageDirectory": "coverage",
     "coveragePathIgnorePatterns": [
-      "/node_modules/"
+      "/node_modules/",
+      "/integ\\.[^/]*\\.ts$"
     ],
     "testPathIgnorePatterns": [
-      "/node_modules/"
+      "/node_modules/",
+      "/integ\\.[^/]*\\.ts$"
     ],
     "watchPathIgnorePatterns": [
       "/node_modules/"

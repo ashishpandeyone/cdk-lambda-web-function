@@ -4,6 +4,8 @@
 
 ### NodejsWebFunction <a name="NodejsWebFunction" id="@ashishpandeyone/cdk-lambda-web-function.NodejsWebFunction"></a>
 
+- *Implements:* constructs.IConstruct, constructs.IDependable, aws-cdk-lib.IResource, aws-cdk-lib.interfaces.IEnvironmentAware, <a href="#@ashishpandeyone/cdk-lambda-web-function.IWebFunction">IWebFunction</a>, aws-cdk-lib.interfaces.aws_lambda.IWebFunctionRef, aws-cdk-lib.aws_iam.IResourceWithPolicyV2, aws-cdk-lib.aws_iam.IResourceWithPolicy, aws-cdk-lib.aws_iam.IGrantable
+
 A `WebFunction` whose code is bundled from a TypeScript or JavaScript entry file with esbuild, like `NodejsFunction` for Lambda functions.
 
 Besides bundling, it sets what a `lambda.Code` alone can't: the entry point that matches the
@@ -782,7 +784,7 @@ Identifies this class to property injectors (`PropertyInjectors.of(scope).add(..
 
 ### WebFunction <a name="WebFunction" id="@ashishpandeyone/cdk-lambda-web-function.WebFunction"></a>
 
-- *Implements:* aws-cdk-lib.aws_iam.IGrantable
+- *Implements:* constructs.IConstruct, constructs.IDependable, aws-cdk-lib.IResource, aws-cdk-lib.interfaces.IEnvironmentAware, <a href="#@ashishpandeyone/cdk-lambda-web-function.IWebFunction">IWebFunction</a>, aws-cdk-lib.interfaces.aws_lambda.IWebFunctionRef, aws-cdk-lib.aws_iam.IResourceWithPolicyV2, aws-cdk-lib.aws_iam.IResourceWithPolicy, aws-cdk-lib.aws_iam.IGrantable
 
 A Node.js HTTP server running as an AWS Lambda Web Function, served from one or more regions.
 
@@ -1565,7 +1567,7 @@ Identifies this class to property injectors (`PropertyInjectors.of(scope).add(..
 
 ### WebFunctionBase <a name="WebFunctionBase" id="@ashishpandeyone/cdk-lambda-web-function.WebFunctionBase"></a>
 
-- *Implements:* <a href="#@ashishpandeyone/cdk-lambda-web-function.IWebFunction">IWebFunction</a>
+- *Implements:* constructs.IConstruct, constructs.IDependable, aws-cdk-lib.IResource, aws-cdk-lib.interfaces.IEnvironmentAware, <a href="#@ashishpandeyone/cdk-lambda-web-function.IWebFunction">IWebFunction</a>, aws-cdk-lib.interfaces.aws_lambda.IWebFunctionRef, aws-cdk-lib.aws_iam.IResourceWithPolicyV2, aws-cdk-lib.aws_iam.IResourceWithPolicy
 
 What `WebFunction` and imported functions have in common.
 
@@ -1993,6 +1995,8 @@ A reference to this function, for APIs that accept `lambda.IWebFunctionRef`.
 
 
 ### WebFunctionEndpoint <a name="WebFunctionEndpoint" id="@ashishpandeyone/cdk-lambda-web-function.WebFunctionEndpoint"></a>
+
+- *Implements:* constructs.IConstruct, constructs.IDependable
 
 An HTTPS endpoint of a Web Function: `fn.endpoint` (the default one) or the result of `fn.addEndpoint()`.
 
@@ -2470,7 +2474,7 @@ The function this endpoint belongs to.
 
 ### WebFunctionRevision <a name="WebFunctionRevision" id="@ashishpandeyone/cdk-lambda-web-function.WebFunctionRevision"></a>
 
-- *Implements:* <a href="#@ashishpandeyone/cdk-lambda-web-function.IWebFunctionRevision">IWebFunctionRevision</a>
+- *Implements:* constructs.IConstruct, constructs.IDependable, <a href="#@ashishpandeyone/cdk-lambda-web-function.IWebFunctionRevision">IWebFunctionRevision</a>
 
 A revision of a Web Function.
 
@@ -5145,6 +5149,8 @@ a statement in the function's resource policy.
 
 
 ### WebFunctionOrigin <a name="WebFunctionOrigin" id="@ashishpandeyone/cdk-lambda-web-function.WebFunctionOrigin"></a>
+
+- *Implements:* aws-cdk-lib.aws_cloudfront.IOrigin
 
 A CloudFront origin for a Web Function endpoint.
 

@@ -43,6 +43,7 @@ mise.local.toml
 junit.xml
 /coverage/
 !/.github/workflows/build.yml
+!/.github/workflows/self-mutation.yml
 /dist/changelog.md
 /dist/version.txt
 !/.github/workflows/release.yml
@@ -61,5 +62,4 @@ junit.xml
 !/API.md
 !/handlers/tsconfig.json
 !/.github/workflows/upgrade-cdk-main.yml
-!/.github/workflows/auto-queue.yml
 !/.projenrc.ts
