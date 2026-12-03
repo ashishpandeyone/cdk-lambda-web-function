@@ -7,8 +7,6 @@ import { COOLDOWN_DAYS } from './projenrc/upgrade-cdk';
 const cdkVersions = JSON.parse(readFileSync('projenrc/cdk-versions.json', 'utf8')) as Record<'aws-cdk-lib' | 'constructs', string>;
 const CDK_VERSION = cdkVersions['aws-cdk-lib'];
 
-/** The projen GitHub App's bot user. It opens only the upgrade pull requests, which auto-queue sets to merge. */
-const PROJEN_BOT = 'ashishpandeyone-projen[bot]';
 
 const project = new awscdk.AwsCdkConstructLibrary({
   name: '@ashishpandeyone/cdk-lambda-web-function',
@@ -46,6 +44,12 @@ const project = new awscdk.AwsCdkConstructLibrary({
         workflows: github.workflows.AppPermission.WRITE,
       },
     }),
+    pullRequestLintOptions: {
+      // GitHub blocks pull_request_target in public repositories (since 2026-12-02), and checking a title needs no secrets.
+      trigger: github.PullRequestLintTrigger.PULL_REQUEST,
+      // The Conventional Commits types this repository uses; only feat and fix publish a release (releasableCommits).
+      semanticTitleOptions: { types: ['feat', 'fix', 'perf', 'refactor', 'docs', 'test', 'build', 'ci', 'chore', 'revert'] },
+    },
   },
   // Daily: every dependency projen doesn't pin, to the newest minor/patch release (majors stay manual), then lockfile-only
   // fixes for vulnerable transitive dependencies (post-upgrade). Releases younger than the cooldown are skipped
@@ -196,20 +200,38 @@ upgradeCdkWorkflow.addJobs({
   }),
 });
 
-// main requires signed commits (ruleset protect-main). Commit the upgrades through the GitHub API, which signs them
-// as the projen GitHub App, instead of with git in the runner. projen has no option for create-pull-request's sign-commits.
+// The upgrade pull requests, as the projen GitHub App opens them:
+// - main requires signed commits (ruleset protect-main), so the upgrade is committed through the GitHub API, which signs
+//   it as the app, instead of with git in the runner (projen has no option for create-pull-request's sign-commits);
+// - GitHub's auto-merge is turned on as soon as the pull request exists, so it merges (squashed) once the checks that
+//   protect-main requires have passed, and stays open for a human when they fail. Without required checks it would merge
+//   at once, so this relies on the ruleset requiring the build. (Done here rather than in a pull_request_target workflow,
+//   which GitHub blocks in public repositories.)
 for (const name of ['upgrade-main', 'upgrade-cdk-main']) {
   const workflow = gh.tryFindWorkflow(name);
-  const prSteps = workflow?.getJob('pr') as { steps?: { name?: string }[] } | undefined;
-  const createPrStep = prSteps?.steps?.findIndex((step) => step.name === 'Create Pull Request') ?? -1;
-  if (createPrStep < 0) throw new Error(`${name}: "Create Pull Request" step not found`);
-  workflow!.file!.addOverride(`jobs.pr.steps.${createPrStep}.with.sign-commits`, true);
+  const job = workflow?.getJob('pr') as github.workflows.Job | undefined;
+  const createPr = job?.steps.find((step) => step.name === 'Create Pull Request');
+  if (!workflow || !job || !createPr?.id) throw new Error(`${name}: "Create Pull Request" step not found`);
+  workflow.updateJob('pr', {
+    ...job,
+    steps: [
+      ...job.steps.map((step) => (step === createPr ? { ...step, with: { ...step.with, 'sign-commits': true } } : step)),
+      {
+        name: 'Enable auto-merge',
+        if: `steps.${createPr.id}.outputs.pull-request-number`,
+        env: {
+          GH_TOKEN: gh.projenCredentials.tokenRef,
+          PR_NUMBER: `\${{ steps.${createPr.id}.outputs.pull-request-number }}`,
+        },
+        // A pull request that was only updated may have auto-merge on already.
+        run: [
+          'if [ -z "$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json autoMergeRequest --jq \'.autoMergeRequest // empty\')" ]; then',
+          '  gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --auto --squash',
+          'fi',
+        ].join('\n'),
+      },
+    ],
+  });
 }
-
-// Turn on GitHub's auto-merge for the upgrade pull requests: they merge (squashed) once the checks that ruleset
-// protect-main requires have passed, and stay open for a human when they fail. Without required checks they would merge
-// at once, so this relies on the ruleset requiring the build. Matched by author, not label: create-pull-request adds
-// labels after opening the pull request, so the `opened` event usually arrives without them.
-new github.AutoQueue(project, { allowedUsernames: [PROJEN_BOT] });
 
 project.synth();
