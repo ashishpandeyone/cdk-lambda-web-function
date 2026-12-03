@@ -339,7 +339,12 @@
     },
     "post-upgrade": {
       "name": "post-upgrade",
-      "description": "Runs after upgrading dependencies"
+      "description": "Runs after upgrading dependencies",
+      "steps": [
+        {
+          "exec": "npm audit fix --audit-level=none"
+        }
+      ]
     },
     "pre-compile": {
       "name": "pre-compile",
@@ -457,7 +462,8 @@
       "name": "upgrade",
       "description": "upgrade dependencies",
       "env": {
-        "CI": "0"
+        "CI": "0",
+        "NPM_CONFIG_BEFORE": "$(node -p \"new Date(Date.now()-259200000).toISOString()\")"
       },
       "steps": [
         {
@@ -466,6 +472,7 @@
             "npm-check-updates@20",
             "--upgrade",
             "--target=minor",
+            "--cooldown=3",
             "--peer",
             "--no-deprecated",
             "--dep=dev,prod,peer,optional",
@@ -528,6 +535,21 @@
         },
         {
           "spawn": "post-upgrade"
+        }
+      ]
+    },
+    "upgrade-cdk": {
+      "name": "upgrade-cdk",
+      "description": "Upgrade aws-cdk-lib and constructs to their newest releases",
+      "env": {
+        "CI": "0"
+      },
+      "steps": [
+        {
+          "exec": "ts-node --project projenrc/tsconfig.json projenrc/upgrade-cdk.ts"
+        },
+        {
+          "exec": "npx projen"
         }
       ]
     },

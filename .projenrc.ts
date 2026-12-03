@@ -1,6 +1,14 @@
-import { JsonFile, ReleasableCommits, awscdk, github, javascript } from 'projen';
+import { readFileSync } from 'fs';
+import { DependencyType, JsonFile, ReleasableCommits, awscdk, github, javascript } from 'projen';
+import { COOLDOWN_DAYS } from './projenrc/upgrade-cdk';
 
-const CDK_VERSION = '2.273.0';
+// The peer dependency floors, and the exact versions the library is built and tested against. The weekly upgrade-cdk
+// workflow moves them to the newest releases (projenrc/upgrade-cdk.ts); projen's daily upgrade leaves pinned versions alone.
+const cdkVersions = JSON.parse(readFileSync('projenrc/cdk-versions.json', 'utf8')) as Record<'aws-cdk-lib' | 'constructs', string>;
+const CDK_VERSION = cdkVersions['aws-cdk-lib'];
+
+/** The projen GitHub App's bot user. It opens only the upgrade pull requests, which auto-queue sets to merge. */
+const PROJEN_BOT = 'ashishpandeyone-projen[bot]';
 
 const project = new awscdk.AwsCdkConstructLibrary({
   name: '@ashishpandeyone/cdk-lambda-web-function',
@@ -16,7 +24,7 @@ const project = new awscdk.AwsCdkConstructLibrary({
   projenrcTs: true,
 
   cdkVersion: CDK_VERSION,
-  constructsVersion: '10.5.1',
+  constructsVersion: cdkVersions.constructs,
   jsiiVersion: '~6.0.0',
 
   // Toolchain: Node 24 locally via mise.toml and in CI; consumers need an active LTS.
@@ -39,6 +47,10 @@ const project = new awscdk.AwsCdkConstructLibrary({
       },
     }),
   },
+  // Daily: every dependency projen doesn't pin, to the newest minor/patch release (majors stay manual), then lockfile-only
+  // fixes for vulnerable transitive dependencies (post-upgrade). Releases younger than the cooldown are skipped
+  // (supply-chain attacks are usually caught and unpublished within days).
+  depsUpgradeOptions: { cooldown: COOLDOWN_DAYS },
   releaseToNpm: true,
   npmTrustedPublishing: true,
 
@@ -138,12 +150,66 @@ project.package.addField('awslint', {
   ],
 });
 
-// main requires signed commits (ruleset protect-main). Commit the dependency upgrade through the GitHub API, which signs it
+// integ-tests-alpha is released with every aws-cdk-lib and needs it as a peer (^same version): projen's `latest` breaks
+// npm's dependency resolution as soon as a newer CDK ships, so it follows the pinned aws-cdk-lib like awslint.
+project.deps.addDependency(`@aws-cdk/integ-tests-alpha@${CDK_VERSION}-alpha.0`, DependencyType.DEVENV);
+
+// Patch-level fixes for vulnerable transitive dependencies (lockfile only, within the declared ranges). `--audit-level=none`
+// keeps advisories without a fix from failing the upgrade; they still show in the step's output.
+project.tasks.tryFind('post-upgrade')!.exec('npm audit fix --audit-level=none');
+
+// Weekly: aws-cdk-lib and constructs to their newest releases, in a pull request of their own. A new CDK can change what
+// the constructs synthesize (snapshots, cdk-nag findings), so it must never hold up the daily upgrade and its fixes.
+const upgradeCdk = project.addTask('upgrade-cdk', {
+  description: 'Upgrade aws-cdk-lib and constructs to their newest releases',
+  // Not in CI mode: synthesis has to update package-lock.json (npm install), not verify it (npm ci).
+  env: { CI: '0' },
+  steps: [
+    { exec: 'ts-node --project projenrc/tsconfig.json projenrc/upgrade-cdk.ts' },
+    { exec: 'npx projen' },
+  ],
+});
+const gh = project.github!;
+const upgradeCdkWorkflow = gh.addWorkflow('upgrade-cdk-main');
+upgradeCdkWorkflow.on({ workflowDispatch: {}, schedule: [{ cron: '0 6 * * 1' }] });
+upgradeCdkWorkflow.addJobs({
+  upgrade: {
+    name: 'Upgrade',
+    runsOn: ['ubuntu-latest'],
+    permissions: { contents: github.workflows.JobPermission.READ },
+    outputs: { patch_created: { stepId: 'create_patch', outputName: 'patch_created' } },
+    steps: [
+      github.WorkflowSteps.checkout({ with: { ref: 'main' } }),
+      ...project.renderWorkflowSetup({ mutable: false }),
+      { name: 'Upgrade AWS CDK', run: project.runTaskCommand(upgradeCdk) },
+      ...github.WorkflowActions.uploadGitPatch({ stepId: 'create_patch', outputName: 'patch_created' }),
+    ],
+  },
+  pr: github.WorkflowJobs.pullRequestFromPatch({
+    patch: { jobId: 'upgrade', outputName: 'patch_created', ref: 'main' },
+    workflowName: upgradeCdkWorkflow.name,
+    credentials: gh.projenCredentials,
+    runsOn: ['ubuntu-latest'],
+    pullRequestTitle: 'chore(deps): upgrade AWS CDK',
+    pullRequestDescription: 'Upgrades aws-cdk-lib and constructs (the peer dependency floors) to their newest releases.',
+    signoff: true,
+  }),
+});
+
+// main requires signed commits (ruleset protect-main). Commit the upgrades through the GitHub API, which signs them
 // as the projen GitHub App, instead of with git in the runner. projen has no option for create-pull-request's sign-commits.
-const upgradeMain = project.github?.tryFindWorkflow('upgrade-main');
-const prSteps = upgradeMain?.getJob('pr') as { steps?: { name?: string }[] } | undefined;
-const createPrStep = prSteps?.steps?.findIndex((step) => step.name === 'Create Pull Request') ?? -1;
-if (createPrStep < 0) throw new Error('upgrade-main: "Create Pull Request" step not found');
-upgradeMain?.file?.addOverride(`jobs.pr.steps.${createPrStep}.with.sign-commits`, true);
+for (const name of ['upgrade-main', 'upgrade-cdk-main']) {
+  const workflow = gh.tryFindWorkflow(name);
+  const prSteps = workflow?.getJob('pr') as { steps?: { name?: string }[] } | undefined;
+  const createPrStep = prSteps?.steps?.findIndex((step) => step.name === 'Create Pull Request') ?? -1;
+  if (createPrStep < 0) throw new Error(`${name}: "Create Pull Request" step not found`);
+  workflow!.file!.addOverride(`jobs.pr.steps.${createPrStep}.with.sign-commits`, true);
+}
+
+// Turn on GitHub's auto-merge for the upgrade pull requests: they merge (squashed) once the checks that ruleset
+// protect-main requires have passed, and stay open for a human when they fail. Without required checks they would merge
+// at once, so this relies on the ruleset requiring the build. Matched by author, not label: create-pull-request adds
+// labels after opening the pull request, so the `opened` event usually arrives without them.
+new github.AutoQueue(project, { allowedUsernames: [PROJEN_BOT] });
 
 project.synth();

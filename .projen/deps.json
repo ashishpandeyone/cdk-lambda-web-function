@@ -179,7 +179,7 @@
     },
     {
       "name": "@aws-cdk/integ-tests-alpha",
-      "version": "latest",
+      "version": "2.273.0-alpha.0",
       "type": "devenv"
     },
     {
