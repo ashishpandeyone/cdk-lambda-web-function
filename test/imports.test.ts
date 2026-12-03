@@ -20,7 +20,7 @@ describe('imports', () => {
     const fn = WebFunction.fromWebFunctionArn(stack, 'Orders', ARN);
     expect(fn.webFunctionArn).toBe(ARN);
     expect(fn.webFunctionName).toBe('orders');
-    expect(fn.webFunctionRef).toEqual({ functionArn: ARN });
+    expect(fn.webFunctionRef).toEqual({ functionArn: ARN, functionName: 'orders' });
     expect([fn.env.account, fn.env.region]).toEqual(['222222222222', 'us-east-1']);
   });
 

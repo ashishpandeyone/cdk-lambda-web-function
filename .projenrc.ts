@@ -103,7 +103,7 @@ const bundleHandlers = project.addTask('bundle:handlers', {
 });
 // The deployment provider's handlers (canary and linear deployments) run in their own Lambda functions behind the
 // Provider framework, so they're bundled separately.
-bundleHandlers.exec('esbuild handlers/web-function-deployment/index.ts --bundle --platform=node --target=node24 --format=cjs --minify --outfile=assets/web-function-deployment/index.js');
+bundleHandlers.exec('esbuild handlers/web-function-deployment/index.ts --bundle --platform=node --target=node26 --format=cjs --minify --outfile=assets/web-function-deployment/index.js');
 project.preCompileTask.spawn(bundleHandlers);
 // Live end-to-end tests: deploy real stacks in ap-south-1 (+ us-east-1, eu-west-1), verify, destroy.
 // Needs AWS credentials (e.g. AWS_PROFILE in a git-ignored mise.local.toml); not part of `build`.

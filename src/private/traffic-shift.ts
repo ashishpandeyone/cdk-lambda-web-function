@@ -6,7 +6,7 @@ import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as logs from 'aws-cdk-lib/aws-logs';
 import * as cr from 'aws-cdk-lib/custom-resources';
 import { Construct } from 'constructs';
-import { acknowledgeIamFindings, acknowledgeNagUnder } from './nag';
+import { acknowledgeIamFindings, acknowledgeNagRules, acknowledgeNagUnder } from './nag';
 import { TRAFFIC_SHIFT_RESOURCE_TYPE, type TrafficShiftProperties } from './provider-protocol';
 import type { WebFunctionDeployment } from '../web-function-deployment';
 
@@ -40,7 +40,7 @@ class DeploymentProvider extends Construct {
     // Composite alarms are only returned with DescribeAlarms on '*'.
     this.grant({ actions: ['cloudwatch:DescribeAlarms'], resources: ['*'] });
     const handler = (name: string, handlerName: string, description: string) => new lambda.Function(this, name, {
-      runtime: lambda.Runtime.NODEJS_24_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       architecture: lambda.Architecture.ARM_64,
       code: lambda.Code.fromAsset(path.join(__dirname, '..', '..', 'assets', 'web-function-deployment')),
       handler: `index.${handlerName}`,
@@ -65,6 +65,12 @@ class DeploymentProvider extends Construct {
     acknowledgeNagUnder(provider, 'The CDK custom resource Provider framework\'s own functions and waiter state machine', {
       'AWS::StepFunctions::StateMachine': ['AwsSolutions-SF1', 'AwsSolutions-SF2'],
     });
+    // aws-cdk-lib picks the framework functions' runtime (its newest Node.js for the region) and has no property to change it.
+    for (const child of provider.node.findAll()) {
+      if (child instanceof lambda.CfnFunction) {
+        acknowledgeNagRules(child, ['AwsSolutions-L1'], 'The CDK custom resource Provider framework chooses its own functions\' runtime');
+      }
+    }
   }
 
   /**

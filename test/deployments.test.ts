@@ -102,7 +102,7 @@ describe('canary and linear deployments', () => {
       .filter((p) => /^index\.(onEvent|isComplete)$/.test(p.Handler));
     expect(handlers.map((p) => p.Handler).sort()).toEqual(['index.isComplete', 'index.onEvent']);
     for (const p of handlers) {
-      expect(p).toMatchObject({ Runtime: 'nodejs24.x', Architectures: ['arm64'], Timeout: 420 });
+      expect(p).toMatchObject({ Runtime: 'nodejs26.x', Architectures: ['arm64'], Timeout: 420 });
     }
     const [machine] = Object.values(t.findResources('AWS::StepFunctions::StateMachine')) as any[];
     const definition = JSON.stringify(machine.Properties.DefinitionString);
