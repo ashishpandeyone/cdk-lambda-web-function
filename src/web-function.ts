@@ -307,7 +307,9 @@ export abstract class WebFunctionBase extends Resource implements IWebFunction {
 
   /** A reference to this function, for APIs that accept `lambda.IWebFunctionRef`. */
   public get webFunctionRef(): lambda.WebFunctionReference {
-    return { functionArn: this.webFunctionArn, functionName: this.webFunctionName };
+    // aws-cdk-lib 2.278 added functionName to WebFunctionReference; the library still compiles against 2.273, which lacks it.
+    const ref: lambda.WebFunctionReference & { functionName: string } = { functionArn: this.webFunctionArn, functionName: this.webFunctionName };
+    return ref;
   }
 
   /**

@@ -84,7 +84,7 @@
     },
     {
       "name": "awslint",
-      "version": "2.278.0-alpha.0",
+      "version": "2.273.0-alpha.0",
       "type": "build"
     },
     {
@@ -179,17 +179,17 @@
     },
     {
       "name": "@aws-cdk/integ-tests-alpha",
-      "version": "2.278.0-alpha.0",
+      "version": "2.273.0-alpha.0",
       "type": "devenv"
     },
     {
       "name": "aws-cdk-lib",
-      "version": "^2.278.0",
+      "version": "^2.273.0",
       "type": "peer"
     },
     {
       "name": "constructs",
-      "version": "^10.8.1",
+      "version": "^10.5.1",
       "type": "peer"
     }
   ],
