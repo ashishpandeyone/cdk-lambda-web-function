@@ -10,6 +10,9 @@ import { acknowledgeIamFindings, acknowledgeNagRules, acknowledgeNagUnder } from
 import { TRAFFIC_SHIFT_RESOURCE_TYPE, type TrafficShiftProperties } from './provider-protocol';
 import type { WebFunctionDeployment } from '../web-function-deployment';
 
+// Node.js 26 as aws-cdk-lib 2.278 defines it (Runtime.NODEJS_26_X): the library still supports aws-cdk-lib 2.273.
+const NODEJS_26_X = new lambda.Runtime('nodejs26.x', lambda.RuntimeFamily.NODEJS, { supportsInlineCode: true });
+
 /** The Provider framework gives up after this long and fails the deployment (with a message), before CloudFormation's own 1-hour limit. */
 const TOTAL_TIMEOUT = Duration.minutes(55);
 const PROVIDER_ID = 'LambdaWebDeploymentProvider';
@@ -40,7 +43,7 @@ class DeploymentProvider extends Construct {
     // Composite alarms are only returned with DescribeAlarms on '*'.
     this.grant({ actions: ['cloudwatch:DescribeAlarms'], resources: ['*'] });
     const handler = (name: string, handlerName: string, description: string) => new lambda.Function(this, name, {
-      runtime: lambda.Runtime.NODEJS_26_X,
+      runtime: NODEJS_26_X,
       architecture: lambda.Architecture.ARM_64,
       code: lambda.Code.fromAsset(path.join(__dirname, '..', '..', 'assets', 'web-function-deployment')),
       handler: `index.${handlerName}`,

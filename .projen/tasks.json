@@ -534,21 +534,6 @@
         }
       ]
     },
-    "upgrade-cdk": {
-      "name": "upgrade-cdk",
-      "description": "Upgrade aws-cdk-lib and constructs to their newest releases",
-      "env": {
-        "CI": "0"
-      },
-      "steps": [
-        {
-          "exec": "ts-node --project projenrc/tsconfig.json projenrc/upgrade-cdk.ts"
-        },
-        {
-          "exec": "npx projen"
-        }
-      ]
-    },
     "watch": {
       "name": "watch",
       "description": "Watch & compile in the background",

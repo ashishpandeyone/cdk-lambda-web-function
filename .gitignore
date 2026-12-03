@@ -61,5 +61,5 @@ junit.xml
 .jsii
 !/API.md
 !/handlers/tsconfig.json
-!/.github/workflows/upgrade-cdk-main.yml
+!/.github/workflows/cdk-latest.yml
 !/.projenrc.ts

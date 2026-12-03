@@ -1,12 +1,12 @@
-import { readFileSync } from 'fs';
 import { DependencyType, JsonFile, ReleasableCommits, awscdk, github, javascript } from 'projen';
-import { COOLDOWN_DAYS } from './projenrc/upgrade-cdk';
 
-// The peer dependency floors, and the exact versions the library is built and tested against. The weekly upgrade-cdk
-// workflow moves them to the newest releases (projenrc/upgrade-cdk.ts); projen's daily upgrade leaves pinned versions alone.
-const cdkVersions = JSON.parse(readFileSync('projenrc/cdk-versions.json', 'utf8')) as Record<'aws-cdk-lib' | 'constructs', string>;
-const CDK_VERSION = cdkVersions['aws-cdk-lib'];
-
+// The oldest aws-cdk-lib the library supports: the first release with the Lambda Web Functions L1 constructs. It's the peer
+// dependency floor and the exact version the library is built and tested against (projen's upgrades leave it alone), so it
+// moves only by hand, when the library needs something a newer release adds. The weekly cdk-latest workflow (below) builds
+// and tests against the newest release, so consumers on it are covered too.
+const CDK_VERSION = '2.273.0';
+// aws-cdk-lib 2.273.0 accepts constructs 10.5.0, but cdk-nag 3 (which the tests and many consumers use) needs 10.5.1.
+const CONSTRUCTS_VERSION = '10.5.1';
 
 const project = new awscdk.AwsCdkConstructLibrary({
   name: '@ashishpandeyone/cdk-lambda-web-function',
@@ -22,7 +22,7 @@ const project = new awscdk.AwsCdkConstructLibrary({
   projenrcTs: true,
 
   cdkVersion: CDK_VERSION,
-  constructsVersion: cdkVersions.constructs,
+  constructsVersion: CONSTRUCTS_VERSION,
   jsiiVersion: '~6.0.0',
 
   // Toolchain: Node 24 locally via mise.toml and in CI; consumers need an active LTS.
@@ -54,7 +54,7 @@ const project = new awscdk.AwsCdkConstructLibrary({
   // Daily: every dependency projen doesn't pin, to the newest minor/patch release (majors stay manual), then lockfile-only
   // fixes for vulnerable transitive dependencies (post-upgrade). Releases younger than the cooldown are skipped
   // (supply-chain attacks are usually caught and unpublished within days).
-  depsUpgradeOptions: { cooldown: COOLDOWN_DAYS },
+  depsUpgradeOptions: { cooldown: 3 },
   releaseToNpm: true,
   npmTrustedPublishing: true,
 
@@ -162,56 +162,47 @@ project.deps.addDependency(`@aws-cdk/integ-tests-alpha@${CDK_VERSION}-alpha.0`, 
 // keeps advisories without a fix from failing the upgrade; they still show in the step's output.
 project.tasks.tryFind('post-upgrade')!.exec('npm audit fix --audit-level=none');
 
-// Weekly: aws-cdk-lib and constructs to their newest releases, in a pull request of their own. A new CDK can change what
-// the constructs synthesize (snapshots, cdk-nag findings), so it must never hold up the daily upgrade and its fixes.
-const upgradeCdk = project.addTask('upgrade-cdk', {
-  description: 'Upgrade aws-cdk-lib and constructs to their newest releases',
-  // Not in CI mode: synthesis has to update package-lock.json (npm install), not verify it (npm ci).
-  env: { CI: '0' },
-  steps: [
-    { exec: 'ts-node --project projenrc/tsconfig.json projenrc/upgrade-cdk.ts' },
-    { exec: 'npx projen' },
-  ],
-});
 const gh = project.github!;
-const upgradeCdkWorkflow = gh.addWorkflow('upgrade-cdk-main');
-upgradeCdkWorkflow.on({ workflowDispatch: {}, schedule: [{ cron: '0 6 * * 1' }] });
-upgradeCdkWorkflow.addJobs({
-  upgrade: {
-    name: 'Upgrade',
+
+// Weekly: build and test against the newest aws-cdk-lib and integ-tests-alpha, without changing what's pinned, so a CDK
+// release that breaks the constructs, their README examples or what they synthesize shows up as a failed run.
+const cdkLatest = gh.addWorkflow('cdk-latest');
+cdkLatest.on({ workflowDispatch: {}, schedule: [{ cron: '0 6 * * 1' }] });
+cdkLatest.addJobs({
+  build: {
+    name: 'Build and test against the latest AWS CDK',
     runsOn: ['ubuntu-latest'],
     permissions: { contents: github.workflows.JobPermission.READ },
-    outputs: { patch_created: { stepId: 'create_patch', outputName: 'patch_created' } },
     steps: [
-      github.WorkflowSteps.checkout({ with: { ref: 'main' } }),
+      github.WorkflowSteps.checkout(),
       ...project.renderWorkflowSetup({ mutable: false }),
-      { name: 'Upgrade AWS CDK', run: project.runTaskCommand(upgradeCdk) },
-      ...github.WorkflowActions.uploadGitPatch({ stepId: 'create_patch', outputName: 'patch_created' }),
+      { name: 'Install the latest AWS CDK', run: 'npm install --no-save aws-cdk-lib@latest @aws-cdk/integ-tests-alpha@latest' },
+      // (Not npm ls, which fails on versions that differ from the pinned ones.)
+      {
+        name: 'Installed versions',
+        run: 'for p in aws-cdk-lib @aws-cdk/integ-tests-alpha constructs; do echo "$p $(jq -r .version "node_modules/$p/package.json")"; done',
+      },
+      // awslint is skipped: it's released with, and pinned to, the oldest supported aws-cdk-lib.
+      ...[project.preCompileTask, project.compileTask, rosetta, project.testTask].map((task) => ({
+        name: task.name,
+        run: project.runTaskCommand(task),
+      })),
     ],
   },
-  pr: github.WorkflowJobs.pullRequestFromPatch({
-    patch: { jobId: 'upgrade', outputName: 'patch_created', ref: 'main' },
-    workflowName: upgradeCdkWorkflow.name,
-    credentials: gh.projenCredentials,
-    runsOn: ['ubuntu-latest'],
-    pullRequestTitle: 'chore(deps): upgrade AWS CDK',
-    pullRequestDescription: 'Upgrades aws-cdk-lib and constructs (the peer dependency floors) to their newest releases.',
-    signoff: true,
-  }),
 });
 
-// The upgrade pull requests, as the projen GitHub App opens them:
+// The daily upgrade pull requests, as the projen GitHub App opens them:
 // - main requires signed commits (ruleset protect-main), so the upgrade is committed through the GitHub API, which signs
 //   it as the app, instead of with git in the runner (projen has no option for create-pull-request's sign-commits);
 // - GitHub's auto-merge is turned on as soon as the pull request exists, so it merges (squashed) once the checks that
 //   protect-main requires have passed, and stays open for a human when they fail. Without required checks it would merge
 //   at once, so this relies on the ruleset requiring the build. (Done here rather than in a pull_request_target workflow,
 //   which GitHub blocks in public repositories.)
-for (const name of ['upgrade-main', 'upgrade-cdk-main']) {
-  const workflow = gh.tryFindWorkflow(name);
+{
+  const workflow = gh.tryFindWorkflow('upgrade-main');
   const job = workflow?.getJob('pr') as github.workflows.Job | undefined;
   const createPr = job?.steps.find((step) => step.name === 'Create Pull Request');
-  if (!workflow || !job || !createPr?.id) throw new Error(`${name}: "Create Pull Request" step not found`);
+  if (!workflow || !job || !createPr?.id) throw new Error('upgrade-main: "Create Pull Request" step not found');
   workflow.updateJob('pr', {
     ...job,
     steps: [
