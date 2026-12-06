@@ -1,0 +1,43 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(npm publish)",
+      "Bash(npm publish *)",
+      "Bash(npx projen release)",
+      "Bash(npx projen release *)",
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Edit(./assets/**)",
+      "Edit(./API.md)"
+    ],
+    "ask": [
+      "Bash(npx projen e2e)",
+      "Bash(npx projen e2e *)",
+      "Bash(cdk deploy *)",
+      "Bash(npx cdk deploy *)",
+      "Bash(cdk destroy *)",
+      "Bash(npx cdk destroy *)",
+      "Bash(*docs/verify/*)",
+      "Bash(npx projen test:update)",
+      "Bash(npx projen test:update *)",
+      "Edit(./test/__snapshots__/**)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/projen-guard.mjs\"" }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop-check.sh\"", "timeout": 300 }
+        ]
+      }
+    ]
+  }
+}
