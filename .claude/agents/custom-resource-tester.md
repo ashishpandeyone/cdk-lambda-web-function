@@ -5,7 +5,7 @@ tools: Read, Grep, Glob, Edit, Write, Bash
 model: sonnet
 hooks:
   PreToolUse:
-    - matcher: "Edit|Write|MultiEdit"
+    - matcher: "Edit|Write|MultiEdit|Bash"
       hooks:
         - type: command
           command: node "$CLAUDE_PROJECT_DIR/.claude/hooks/handler-tests-only.mjs"
@@ -24,6 +24,6 @@ Cases to go after:
 - **String properties:** CloudFormation passes scalars as strings (`"7"`, `"true"`, `"Infinite"`).
 - **Upgrades:** an Update whose `OldResourceProperties` have the shape an earlier library version wrote.
 
-You may edit only files under `test/handlers/`. A hook enforces this. Run `npx jest test/handlers` as you go.
+You may edit only files under `test/handlers/`, and Bash runs only `npx jest` (with test paths, `-t <name>` or `--testNamePattern[=]<name>`, and `--ci`, `--silent`, `--verbose`, `--runInBand`, `-i`, `--bail`, `--coverage=false` or `--no-coverage`) and read-only git commands (`status`, `diff`, `log`, `show`), with no pipes, chaining or redirects. A hook blocks other edits and commands. Your tests are code that Jest runs, so they must not write to files either. Run `npx jest test/handlers` as you go.
 
 When a test exposes a bug, leave it failing and don't touch the handler. Fixing it is the main session's job. Finish with a short report: tests added (one line each), then each bug found with the case, the expected behavior and the actual behavior.
