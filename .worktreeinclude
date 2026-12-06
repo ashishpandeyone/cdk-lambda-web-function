@@ -1,0 +1,4 @@
+# Git-ignored local files that worktree sessions need. Claude Code copies them into each new worktree.
+/PLAN.md
+/docs/research-log.md
+/mise.local.toml

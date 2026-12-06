@@ -6,7 +6,6 @@ junit.xml
 permissions-backup.acl
 /dist/changelog.md
 /dist/version.txt
-/.mergify.yml
 /test/
 /test/tsconfig.json
 /src/
@@ -31,6 +30,9 @@ mise.toml
 mise.local.toml
 cdk.out
 cdk.context.json
+/CLAUDE.md
+/.claude/
+/.worktreeinclude
 !/assets/
 /.gitattributes
 /.projenrc.ts

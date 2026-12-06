@@ -37,6 +37,8 @@ const project = new awscdk.AwsCdkConstructLibrary({
   // projen's workflows (dependency upgrades, self-mutation) authenticate as a GitHub App (secrets PROJEN_APP_ID and
   // PROJEN_APP_PRIVATE_KEY): main requires signed commits, and GitHub signs API commits made with app tokens, not personal ones.
   githubOptions: {
+    // Merging goes through GitHub auto-merge and the protect-main ruleset; the Mergify app isn't installed.
+    mergify: false,
     projenCredentials: github.GithubCredentials.fromApp({
       permissions: {
         contents: github.workflows.AppPermission.WRITE,
@@ -57,6 +59,9 @@ const project = new awscdk.AwsCdkConstructLibrary({
   depsUpgradeOptions: { cooldown: 3 },
   releaseToNpm: true,
   npmTrustedPublishing: true,
+  // The publib version that publishes to npm (projen's name for it is historical). The publish job runs with the trusted
+  // publisher's OIDC token, so it's pinned instead of projen's default `latest`. Bump by hand, after the same cooldown.
+  jsiiReleaseVersion: '0.3.16',
 
   experimentalIntegRunner: true,
   // Snapshots pin logical IDs (a change replaces resources and URLs): never rewrite them silently.
@@ -96,6 +101,8 @@ const project = new awscdk.AwsCdkConstructLibrary({
     '/PLAN.md', '/docs/',
     // Personal tool settings (AWS profile/region); mise.toml only pins tool versions.
     'mise.local.toml',
+    // Claude Code: personal permission overrides and the worktrees the desktop app creates.
+    '.claude/settings.local.json', '.claude/worktrees/',
   ],
 });
 
@@ -124,6 +131,8 @@ project.npmignore?.exclude(
   '/handlers/', '/PLAN.md', '/docs/', '/rosetta/',
   // Local tool settings and CDK output (e.g. from e2e runs) must never ship.
   'mise.toml', 'mise.local.toml', 'cdk.out', 'cdk.context.json',
+  // Claude Code project setup (instructions, agents, skills, hooks): for working on the library, not for consumers.
+  '/CLAUDE.md', '/.claude/', '/.worktreeinclude',
 );
 project.npmignore?.include('/assets/');
 
@@ -163,6 +172,14 @@ project.deps.addDependency(`@aws-cdk/integ-tests-alpha@${CDK_VERSION}-alpha.0`, 
 project.tasks.tryFind('post-upgrade')!.exec('npm audit fix --audit-level=none');
 
 const gh = project.github!;
+
+// Third-party actions pinned to the commit their tag pointed to (projen already pins checkout and the artifact actions):
+// a moved or compromised tag can't change what runs in jobs that hold the projen app's private key or publish to npm.
+// Bump by hand: resolve the new tag with `git ls-remote --tags https://github.com/<owner>/<repo> '<tag>^{}'`.
+gh.actions.set('actions/setup-node', 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1'); // v7.1.0
+gh.actions.set('actions/create-github-app-token', 'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc'); // v3.4.0
+gh.actions.set('peter-evans/create-pull-request', 'peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1'); // v8.1.3
+gh.actions.set('amannn/action-semantic-pull-request', 'amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5'); // v6.1.4
 
 // Weekly: build and test against the newest aws-cdk-lib and integ-tests-alpha, without changing what's pinned, so a CDK
 // release that breaks the constructs, their README examples or what they synthesize shows up as a failed run.
