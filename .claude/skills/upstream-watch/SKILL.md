@@ -5,15 +5,19 @@ disable-model-invocation: true
 ---
 Find upstream changes since the last check that matter to this library, and report them. This run is read-only: no code changes, no branches, no pull requests.
 
-**Last check:** the newest GitHub issue with the `upstream-watch` label (`gh issue list --label upstream-watch --state all --limit 1`). With none, look back 30 days.
+In a cloud session, reach GitHub through REST with `gh api repos/ashishpandeyone/cdk-lambda-web-function/...`. `gh issue` and `gh pr` use GraphQL, which the session's GitHub proxy rejects, and the proxy serves only this repository's API, so other repositories have to be read as public files or web pages.
+
+**Last check:** the newest issue with the `upstream-watch` label (`gh api 'repos/ashishpandeyone/cdk-lambda-web-function/issues?labels=upstream-watch&state=all&per_page=1'`). With none, look back 30 days.
 
 **Sources** (newest first, since the last check):
 
-- aws-cdk-lib releases (github.com/aws/aws-cdk/releases): changes to the `CfnWebFunction*` L1s or to anything Web Function related in `aws-lambda`
+- aws-cdk-lib releases: `https://raw.githubusercontent.com/aws/aws-cdk/main/CHANGELOG.v2.md`, plus `npm view aws-cdk-lib time --json` for release dates. Look for changes to the `CfnWebFunction*` L1s or anything Web Function related in `aws-lambda`
 - the CloudFormation template reference for `AWS::Lambda::WebFunction`, `WebFunctionRevision`, `WebFunctionEndpoint` and `ResourcePolicy`, and the CloudFormation document history
 - AWS What's New and the Lambda developer guide's document history for Web Functions
-- `@aws-sdk/client-lambda-web` releases: new operations or fields
+- `@aws-sdk/client-lambda-web` releases (`npm view @aws-sdk/client-lambda-web time --json`, and the package's changelog): new operations or fields
+
+If a source can't be reached (a blocked host shows as a 403 or `ENOTFOUND`), say which in the report, so the environment's allowed domains can be extended. Don't treat that as "no changes".
 
 **Compare against the library**, as committed: `addPropertyOverride` calls in `src/` (properties the L1 lacked), the README's "Limitations" section, `CDK_VERSION` in `.projenrc.ts`, and what `src/` already exposes.
 
-**Report:** if nothing matters, end without output. Otherwise open one issue titled `Upstream watch: <date>`, labeled `upstream-watch`. For each finding give what changed (with a link), what it means for the library (a new property to expose, a workaround that can go, a limitation lifted, a floor raise needed) and a suggested next step (`/new-feature …`, `/cdk-floor …`, or nothing). Leave out items with no effect on the library.
+**Report:** if nothing matters and every source was reachable, end without output. Otherwise create the label if it's missing (`gh api repos/ashishpandeyone/cdk-lambda-web-function/labels -f name=upstream-watch`; a 422 means it already exists), then open one issue with `gh api repos/ashishpandeyone/cdk-lambda-web-function/issues -f title='Upstream watch: <date>' -f body=@<file> -f 'labels[]=upstream-watch'`. For each finding give what changed (with a link), what it means for the library (a new property to expose, a workaround that can go, a limitation lifted, a floor raise needed) and a suggested next step (`/new-feature …`, `/cdk-floor …`, or nothing). Leave out items with no effect on the library.
