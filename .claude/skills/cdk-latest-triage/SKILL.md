@@ -7,6 +7,8 @@ In a cloud session, reach GitHub through REST with `gh api repos/ashishpandeyone
 
 Find the newest run of the `cdk-latest` workflow: `gh api 'repos/ashishpandeyone/cdk-lambda-web-function/actions/workflows/cdk-latest.yml/runs?per_page=1'`. If its conclusion is `success`, end without output. If it's still running, wait a few minutes and check again, up to 20 minutes.
 
+If the workflow isn't active (`gh api repos/ashishpandeyone/cdk-lambda-web-function/actions/workflows/cdk-latest.yml --jq .state` isn't `active`), or it has had no run in the last 8 days, don't end silently: open an issue with `gh api repos/ashishpandeyone/cdk-lambda-web-function/issues -f title='cdk-latest: workflow not running' -f body=@<file>`, giving the workflow's state and the date of its newest run. Skip this if an open issue with that title already exists.
+
 If it failed:
 
 1. **Get the cause.** List the run's jobs (`gh api repos/ashishpandeyone/cdk-lambda-web-function/actions/runs/<run_id>/jobs`), read the failed job's log (`gh api repos/ashishpandeyone/cdk-lambda-web-function/actions/jobs/<job_id>/logs`), then reproduce it locally: `npm ci`, `npm install --no-save aws-cdk-lib@latest @aws-cdk/integ-tests-alpha@latest`, then the workflow's steps (`npx projen pre-compile`, `npx projen compile`, `npx projen rosetta:extract`, `npx projen test`).
