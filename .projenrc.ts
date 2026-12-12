@@ -36,6 +36,7 @@ const project = new awscdk.AwsCdkConstructLibrary({
   releasableCommits: ReleasableCommits.featuresAndFixes(),
   // projen's workflows (dependency upgrades, self-mutation) authenticate as a GitHub App (secrets PROJEN_APP_ID and
   // PROJEN_APP_PRIVATE_KEY): main requires signed commits, and GitHub signs API commits made with app tokens, not personal ones.
+  // Both workflows are patched below to commit through the API rather than with git in the runner.
   githubOptions: {
     // Merging goes through GitHub auto-merge and the protect-main ruleset; the Mergify app isn't installed.
     mergify: false,
@@ -239,6 +240,48 @@ cdkLatest.addJobs({
         ].join('\n'),
       },
     ],
+  });
+}
+
+// Self-mutation (a pull request build that changed generated files, such as API.md after a jsii-docgen upgrade) pushes
+// the change back to the pull request's branch. projen commits it with git in the runner, unsigned, and protect-main then
+// blocks the pull request, auto-merge included. So the commit goes through the GitHub API (createCommitOnBranch), which
+// signs it as the app. expectedHeadOid does what --force-with-lease did: the commit fails if the branch moved. The API
+// can't change file modes, which generated files don't need. The headline must stay "chore: self mutation": the check
+// job skips builds of such commits, which is what keeps self-mutation from looping.
+{
+  const workflow = gh.tryFindWorkflow('self-mutation');
+  const job = workflow?.getJob('self-mutation') as github.workflows.Job | undefined;
+  const push = job?.steps.find((step) => step.name === 'Push changes');
+  if (!workflow || !job || !push) throw new Error('self-mutation: "Push changes" step not found');
+  workflow.updateJob('self-mutation', {
+    ...job,
+    steps: job.steps
+      .filter((step) => step.name !== 'Set git identity')
+      .map((step) => (step !== push ? step : {
+        ...step,
+        env: { ...step.env, GH_TOKEN: gh.projenCredentials.tokenRef },
+        run: [
+          'git add -A',
+          '{',
+          '  git diff --cached --no-renames --name-only -z --diff-filter=d | while IFS= read -r -d \'\' file; do',
+          '    jq -n --arg path "$file" --rawfile contents <(base64 < "$file" | tr -d \'\\n\') \'{additions: [{path: $path, contents: $contents}]}\'',
+          '  done',
+          '  git diff --cached --no-renames --name-only -z --diff-filter=D | while IFS= read -r -d \'\' file; do',
+          '    jq -n --arg path "$file" \'{deletions: [{path: $path}]}\'',
+          '  done',
+          '} | jq -s --arg repo "$GITHUB_REPOSITORY" --arg branch "$HEAD_BRANCH" --arg head "$HEAD_SHA" \'{',
+          '  query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { url } } }",',
+          '  variables: {input: {',
+          '    branch: {repositoryNameWithOwner: $repo, branchName: $branch},',
+          '    expectedHeadOid: $head,',
+          '    message: {headline: "chore: self mutation"},',
+          '    fileChanges: {additions: [.[].additions[]?], deletions: [.[].deletions[]?]}',
+          '  }}',
+          '}\' > "$RUNNER_TEMP/commit.json"',
+          'gh api graphql --input "$RUNNER_TEMP/commit.json" --jq .data.createCommitOnBranch.commit.url',
+        ].join('\n'),
+      })),
   });
 }
 
