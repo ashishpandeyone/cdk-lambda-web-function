@@ -56,17 +56,28 @@ jobs:
       - name: Apply patch
         id: apply_patch
         run: git apply ${{ runner.temp }}/repo.patch
-      - name: Set git identity
-        id: set_git_identity
-        run: |-
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
       - name: Push changes
         id: push_changes
         env:
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          GH_TOKEN: ${{ steps.generate_token.outputs.token }}
         run: |-
-          git add .
-          git commit -s -m "chore: self mutation"
-          git push --force-with-lease="refs/heads/$HEAD_BRANCH:$HEAD_SHA" origin "HEAD:refs/heads/$HEAD_BRANCH"
+          git add -A
+          {
+            git diff --cached --no-renames --name-only -z --diff-filter=d | while IFS= read -r -d '' file; do
+              jq -n --arg path "$file" --rawfile contents <(base64 < "$file" | tr -d '\n') '{additions: [{path: $path, contents: $contents}]}'
+            done
+            git diff --cached --no-renames --name-only -z --diff-filter=D | while IFS= read -r -d '' file; do
+              jq -n --arg path "$file" '{deletions: [{path: $path}]}'
+            done
+          } | jq -s --arg repo "$GITHUB_REPOSITORY" --arg branch "$HEAD_BRANCH" --arg head "$HEAD_SHA" '{
+            query: "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { url } } }",
+            variables: {input: {
+              branch: {repositoryNameWithOwner: $repo, branchName: $branch},
+              expectedHeadOid: $head,
+              message: {headline: "chore: self mutation"},
+              fileChanges: {additions: [.[].additions[]?], deletions: [.[].deletions[]?]}
+            }}
+          }' > "$RUNNER_TEMP/commit.json"
+          gh api graphql --input "$RUNNER_TEMP/commit.json" --jq .data.createCommitOnBranch.commit.url
