@@ -81,7 +81,7 @@
     "jsii-rosetta": "~6.0.0",
     "projen": "^0.105.46",
     "supports-color": "^7",
-    "ts-jest": "^29.4.15",
+    "ts-jest": "^29.4.16",
     "ts-node": "^10.9.2",
     "tsx": "^4.23.16",
     "typescript": "^6.0.3"
